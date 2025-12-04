@@ -1,0 +1,62 @@
+# Azure DevOps Pipeline
+# Refurbished for clarity, consistency, and maintainability
+
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+
+variables:
+  BuildConfiguration: Release
+  BuildParameters.RestoreBuildProjects: '**/*.csproj'
+  BuildParameters.TestProjects: '**/*[Tt]ests/*.csproj'
+
+name: $(date:yyyyMMdd)$(rev:.r)
+
+jobs:
+- job: BuildAndPublish
+  displayName: Build and Publish Job
+  pool:
+    vmImage: 'windows-latest'
+
+  steps:
+  - checkout: self
+    fetchDepth: 1
+
+  - task: DotNetCoreCLI@2
+    displayName: Restore Dependencies
+    inputs:
+      command: restore
+      projects: $(BuildParameters.RestoreBuildProjects)
+
+  - task: DotNetCoreCLI@2
+    displayName: Build Solution
+    inputs:
+      projects: $(BuildParameters.RestoreBuildProjects)
+      arguments: --configuration $(BuildConfiguration)
+
+  - task: DotNetCoreCLI@2
+    displayName: Run Tests
+    enabled: true   # set to false if you want to skip
+    inputs:
+      command: test
+      projects: $(BuildParameters.TestProjects)
+      arguments: --configuration $(BuildConfiguration)
+
+  - task: DotNetCoreCLI@2
+    displayName: Publish Artifacts
+    inputs:
+      command: publish
+      publishWebProjects: true
+      projects: $(BuildParameters.RestoreBuildProjects)
+      arguments: --configuration $(BuildConfiguration) --output $(Build.ArtifactStagingDirectory)
+      zipAfterPublish: true
+
+  - task: PublishBuildArtifacts@1
+    displayName: Upload Build Artifacts
+    condition: succeededOrFailed()
+    inputs:
+      PathtoPublish: $(Build.ArtifactStagingDirectory)
+      ArtifactName: drop
+      TargetPath: '\\my\share\$(Build.DefinitionName)\$(Build.BuildNumber)'
